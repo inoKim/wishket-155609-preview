@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>지자체 공고 주소 추출 지도 자동화 데모</title>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&family=Noto+Sans+KR:wght@400;700;900&display=swap">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --primary: #0F766E;
+            --primary-soft: #ECFDF5;
+            --bg: #F8FAFC;
+            --surface: #FFFFFF;
+            --text: #0F172A;
+            --muted: #64748B;
+            --border: #64748B;
+            --danger: #FF4D4F;
+            --success: #52C41A;
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; -webkit-font-smoothing: antialiased; }
+        html { font-size: 62.5%; }
+        body { 
+            font-family: 'Inter', 'Noto Sans KR', sans-serif; 
+            background: #E2E8F0; 
+            color: var(--text);
+            height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        /* 1920x1080 Fixed Canvas */
+        .demo-wrapper {
+            width: 1920px;
+            height: 1080px;
+            background: #F1F5F9;
+            display: flex;
+            box-shadow: 0 100px 200px rgba(0,0,0,0.2);
+            position: relative;
+        }
+
+        /* Left Control Panel */
+        .info-panel {
+            width: 520px;
+            background: var(--surface);
+            border-right: 1.5px solid var(--border);
+            padding: 80px 60px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            z-index: 100;
+        }
+
+        .step-indicator { display: flex; gap: 12px; margin-bottom: 40px; }
+        .step-dot { height: 8px; width: 40px; background: #E2E8F0; border-radius: 4px; transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+        .step-dot.active { background: var(--primary); width: 80px; }
+
+        .info-panel h1 { 
+            font-size: 48px; 
+            font-weight: 900; 
+            line-height: 1.4; 
+            margin-bottom: 24px; 
+            word-break: keep-all;
+            letter-spacing: -1.5px;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .download-btn {
+            position: absolute;
+            top: 40px;
+            right: 40px;
+            background: var(--primary);
+            color: white;
+            padding: 12px 24px;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 800;
+            cursor: pointer;
+            display: none;
+            z-index: 1000;
+            box-shadow: 0 10px 25px rgba(0,102,255,0.2);
+            transition: all 0.2s;
+            border: none;
+            align-items: center;
+            gap: 10px;
+        }
+        .download-btn:hover { transform: translateY(-2px); box-shadow: 0 15px 35px rgba(0,102,255,0.3); }
+        .export-mode .download-btn { display: flex; }
+        .info-panel p { 
+            font-size: 22px; 
+            color: var(--muted); 
+            line-height: 1.6; 
+            margin-bottom: 40px; 
+            word-break: keep-all; 
+        }
+
+        .next-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 26px;
+            border-radius: 18px;
+            font-size: 24px;
+            font-weight: 800;
+            cursor: pointer;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 15px;
+            box-shadow: 0 15px 35px rgba(0,102,255,0.25);
+        }
+        .next-btn:hover { transform: translateY(-4px); background: #0B5F59; box-shadow: 0 20px 45px rgba(0,102,255,0.3); }
+        .next-btn:active { transform: translateY(-1px) scale(0.98); }
+        .next-btn:disabled { background: var(--border); cursor: not-allowed; box-shadow: none; transform: none; }
+
+        /* Right Mockup Viewport */
+        .mockup-viewport {
+            flex: 1;
+            padding: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: radial-gradient(circle at center, #F8FAFC 0%, #E2E8F0 100%);
+            overflow: hidden;
+        }
+
+        /* HIFI Web Browser Mockup */
+        .browser-frame {
+            width: 1280px;
+            height: 860px;
+            background: white;
+            border-radius: 24px;
+            box-shadow: 0 50px 120px rgba(0,0,0,0.15);
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid rgba(0,0,0,0.1);
+            animation: mockupFadeIn 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+
+        .browser-toolbar {
+            height: 52px;
+            background: #1E293B;
+            display: flex;
+            align-items: center;
+            padding: 0 24px;
+            gap: 12px;
+        }
+        .toolbar-dot { width: 12px; height: 12px; border-radius: 50%; }
+        .address-bar {
+            flex: 1;
+            height: 30px;
+            background: rgba(255,255,255,0.08);
+            border-radius: 8px;
+            margin: 0 30px;
+            display: flex;
+            align-items: center;
+            padding: 0 15px;
+            color: rgba(255,255,255,0.4);
+            font-size: 16px;
+            letter-spacing: 0.5px;
+        }
+
+        /* HIFI Mobile Mockup (iPhone Style) */
+        .mobile-container {
+            display: flex;
+            gap: 40px;
+            justify-content: center;
+            align-items: center;
+            animation: mockupFadeIn 0.8s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .iphone-frame {
+            width: 360px;
+            height: 740px;
+            background: #000;
+            border-radius: 50px;
+            padding: 12px;
+            position: relative;
+            box-shadow: 0 40px 100px rgba(0,0,0,0.25);
+            border: 4px solid #334155;
+        }
+        .iphone-inner {
+            width: 100%;
+            height: 100%;
+            background: white;
+            border-radius: 40px;
+            overflow: hidden;
+            position: relative;
+        }
+        .iphone-notch {
+            position: absolute;
+            top: 0; left: 50%;
+            transform: translateX(-50%);
+            width: 140px; height: 28px;
+            background: #000;
+            border-bottom-left-radius: 18px;
+            border-bottom-right-radius: 18px;
+            z-index: 1000;
+        }
+
+        @keyframes mockupFadeIn {
+            from { opacity: 0; transform: translateY(30px) scale(0.98); }
+            to { opacity: 1; transform: translateY(0) scale(1); }
+        }
+
+        /* Interactive Elements */
+        .highlight-focus {
+            position: absolute;
+            border: 3px solid var(--primary);
+            border-radius: 12px;
+            pointer-events: none;
+            box-shadow: 0 0 0 9999px rgba(0,0,0,0.4);
+            z-index: 999;
+            animation: pulseFocus 2s infinite;
+        }
+        @keyframes pulseFocus {
+            0% { transform: scale(1); opacity: 0.8; }
+            50% { transform: scale(1.05); opacity: 1; }
+            100% { transform: scale(1); opacity: 0.8; }
+        }
+
+        .click-ripple {
+            position: absolute;
+            width: 60px; height: 60px;
+            background: rgba(15, 118, 110, 0.3);
+            border-radius: 50%;
+            transform: scale(0);
+            animation: rippleEffect 0.6s ease-out;
+            pointer-events: none;
+            z-index: 1001;
+        }
+        @keyframes rippleEffect {
+            to { transform: scale(2.5); opacity: 0; }
+        }
+
+        /* Print Settings */
+        @media print {
+            @page {
+                size: 1920px 1080px;
+                margin: 0;
+            }
+            body { 
+                background: white; 
+                padding: 0; 
+                margin: 0; 
+                display: block;
+                height: auto;
+                -webkit-print-color-adjust: exact; 
+            }
+            .demo-wrapper { 
+                width: 1920px !important; 
+                height: 1080px !important;
+                margin: 0 !important; 
+                box-shadow: none !important;
+            }
+            .download-btn, .next-btn { display: none !important; }
+        }
+
+        /* Scenario View Transitions */
+        .scenario-view {
+            display: none;
+            width: 100%; height: 100%;
+            animation: viewTransition 0.5s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+        }
+        .scenario-view.active { display: block; }
+        @keyframes viewTransition {
+            from { opacity: 0; transform: translateX(20px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* Cover Slide */
+        .cover-slide {
+            position: absolute;
+            inset: 0;
+            background: white;
+            z-index: 2000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 8rem;
+            transition: all 0.8s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .cover-slide.hidden {
+            opacity: 0;
+            pointer-events: none;
+            transform: translateY(-100%);
+        }
+        .cover-slide h1 {
+            font-size: 10rem;
+            font-weight: 900;
+            line-height: 1.1;
+            letter-spacing: -0.05em;
+            margin-bottom: 5rem;
+            word-break: keep-all;
+        }
+        .cover-slide h1 span { color: var(--primary); }
+        .start-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 2.4rem 4.8rem;
+            border-radius: 10rem;
+            font-size: 2.4rem;
+            font-weight: 800;
+            cursor: pointer;
+            transition: all 0.3s;
+            box-shadow: 0 2rem 4rem rgba(0,102,255,0.2);
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+        .start-btn:hover { transform: translateY(-0.5rem); background: #0B5F59; box-shadow: 0 3rem 5rem rgba(0,102,255,0.3); }
+
+    </style>
+</head>
+<body>
+
+    <div class="demo-wrapper" id="capture-target">
+        <!-- Cover Slide -->
+        <div class="cover-slide" id="demo-cover">
+            <div style="background: var(--primary-soft); color: var(--primary); padding: 0.8rem 2.4rem; border-radius: 10rem; font-size: 1.8rem; font-weight: 800; margin-bottom: 3rem; letter-spacing: 0.1em;">INTERACTIVE DEMO</div>
+            <h1>지자체 공고 주소 추출<br><span>인터랙티브 자동화 데모</span></h1>
+            <p style="font-size: 2.4rem; color: var(--muted); margin-bottom: 6rem; max-width: 80rem; line-height: 1.6;">수작업 문제 상황부터 자동 수집, 주소 추출, 지도 시각화까지 핵심 흐름을 단계별로 체험합니다.</p>
+            <button class="start-btn" onclick="startDemo()">
+                <span>데모 시작하기</span>
+                <i class="ph-bold ph-play"></i>
+            </button>
+        </div>
+
+        <button class="download-btn" id="export-btn" onclick="exportDemo()">
+            <i class="ph-bold ph-download-simple"></i>
+            <span>Export View</span>
+        </button>
+        <!-- Left Control Panel -->
+        <div class="info-panel">
+            <div>
+                <div class="step-indicator">
+                    <div class="step-dot active" id="dot1"></div>
+                    <div class="step-dot" id="dot2"></div>
+                    <div class="step-dot" id="dot3"></div>
+                    <div class="step-dot" id="dot4"></div>
+                </div>
+                <h1 id="step-title">문제 상황: 지자체 사이트 반복 방문</h1>
+                <p id="step-desc">포항, 경주, 구미, 김천 사이트를 각각 열고 공고문과 첨부파일을 확인해야 하는 현재 업무를 재현합니다.</p>
+            </div>
+            
+            <button class="next-btn" id="main-action">
+                <span id="btn-text">자동화 방식 보기</span>
+                <i class="ph-bold ph-arrow-right"></i>
+            </button>
+        </div>
+
+        <!-- Right Dynamic Mockup Viewport -->
+        <div class="mockup-viewport">
+            <div class='desktop-app'>
+      <div class='app-titlebar'><span></span><span></span><span></span><b>지자체 공고 주소 추출기</b></div>
+      <div class='app-body'>
+        <div class='scenario-view active' id='v0'>
+          <div class='screen-grid'>
+            <section class='panel strong'><h2>문제 상황</h2><p>담당자가 4개 지자체 사이트를 각각 방문해 공고문과 첨부파일을 열람합니다.</p><div class='site-list'><b>포항</b><b>경주</b><b>구미</b><b>김천</b></div></section>
+            <section class='panel'><h3>수작업 단계</h3><ul><li>검색어 입력</li><li>상세 페이지 진입</li><li>HWP/PDF 저장</li><li>주소 복사</li></ul></section>
+          </div>
+        </div>
+        <div class='scenario-view' id='v1'>
+          <div class='screen-grid'>
+            <section class='panel strong'><h2>자동 수집 실행</h2><p>검색어 토지보상, 토지출입으로 4개 게시판을 순차 수집합니다.</p><div class='progress'><i style='width:76%'></i></div><b class='big'>46건 처리 중</b></section>
+            <section class='terminal'>[09:41] 포항 첨부파일 저장<br>[09:42] 경주 PDF 파싱 완료<br>[09:43] 구미 HWP 텍스트 추출<br>[09:44] 김천 중복 파일 건너뜀</section>
+          </div>
+        </div>
+        <div class='scenario-view' id='v2'>
+          <div class='screen-grid'>
+            <section class='panel strong'><h2>주소 추출 결과</h2><p>도로명과 지번 주소를 후보로 추출하고 좌표 변환 실패 건을 따로 분리합니다.</p><div class='metric-row'><b>146 주소</b><b>139 성공</b><b>7 검수</b></div></section>
+            <section class='panel'><table><tr><th>주소</th><th>상태</th></tr><tr><td>포항시 남구 대잠동 1001</td><td>성공</td></tr><tr><td>김천시 어모면 중왕리 산 42</td><td>검수</td></tr></table></section>
+          </div>
+        </div>
+        <div class='scenario-view' id='v3'>
+          <div class='screen-grid'>
+            <section class='map-panel'><div class='map-pin p1'>18</div><div class='map-pin p2'>12</div><div class='map-pin p3'>9</div><div class='map-pin p4'>7</div><b>지도 클러스터</b></section>
+            <section class='panel strong'><h2>CSV 내보내기 완료</h2><p>원문 공고 제목, 링크, 주소, 좌표, 실패 사유까지 함께 전달합니다.</p><button>결과 파일 열기</button></section>
+          </div>
+        </div>
+      </div>
+    </div>
+    <style>
+      .desktop-app{width:1240px;height:840px;background:white;border:1.5px solid #CBD5E1;border-radius:22px;box-shadow:0 30px 80px rgba(15,23,42,.18);overflow:hidden}
+      .app-titlebar{height:54px;background:#F1F5F9;border-bottom:1.5px solid #CBD5E1;display:flex;align-items:center;gap:10px;padding:0 18px;font-size:16px;color:#334155}
+      .app-titlebar span{width:12px;height:12px;border-radius:99px;background:#CBD5E1}
+      .app-body{height:786px;position:relative;background:#F8FAFC;padding:28px}
+      .screen-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:22px;height:100%}
+      .panel,.terminal,.map-panel{background:white;border:1.5px solid #CBD5E1;border-radius:20px;padding:28px;font-size:20px;line-height:1.6;box-shadow:0 12px 30px rgba(15,23,42,.05)}
+      .strong{border-color:#0F766E;box-shadow:0 0 0 5px rgba(15,118,110,.10)}
+      .panel h2{font-size:38px;margin-bottom:16px;color:#0F172A} .panel h3{font-size:28px;margin-bottom:16px} .big{font-size:42px;color:#0F766E}
+      .site-list,.metric-row{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:28px} .site-list b,.metric-row b{background:#ECFDF5;color:#0F766E;border-radius:14px;padding:18px;text-align:center;font-size:24px}
+      .progress{height:18px;background:#E2E8F0;border-radius:99px;margin:34px 0;overflow:hidden} .progress i{display:block;height:100%;background:#0F766E}
+      .terminal{background:#111827;color:#D1FAE5;font-family:monospace;font-size:19px}
+      table{width:100%;border-collapse:collapse;font-size:19px} th,td{border-bottom:1px solid #E2E8F0;padding:16px;text-align:left}
+      .map-panel{position:relative;background:linear-gradient(135deg,#D1FAE5,#EFF6FF);overflow:hidden} .map-panel:before{content:'';position:absolute;inset:0;background-image:linear-gradient(#CBD5E1 1px,transparent 1px),linear-gradient(90deg,#CBD5E1 1px,transparent 1px);background-size:54px 54px;opacity:.45} .map-panel b{position:absolute;left:30px;bottom:30px;background:white;border-radius:14px;padding:16px 22px;font-size:24px}
+      .map-pin{position:absolute;background:#0F766E;color:white;border-radius:99px;padding:10px 15px;font-size:20px;font-weight:900;box-shadow:0 12px 24px rgba(0,0,0,.18)} .p1{left:38%;top:34%} .p2{left:55%;top:46%} .p3{left:68%;top:38%} .p4{left:48%;top:65%}
+      button{background:#0F766E;color:white;border:0;border-radius:16px;padding:18px 26px;font-size:22px;font-weight:900;margin-top:30px}
+    </style>
+        </div>
+    </div>
+
+    <script>
+        let clickCount = 0;
+        
+        // Use a generic listener for easter egg if needed, or target the info-panel h1
+        document.addEventListener('click', (e) => {
+            if (e.target.tagName === 'H1' || e.target.closest('h1')) {
+                clickCount++;
+                if (clickCount === 10) {
+                    document.body.classList.add('export-mode');
+                    alert('🚀 Export Mode Activated!');
+                }
+            }
+        });
+
+        async function exportDemo() {
+            const btn = document.getElementById('export-btn');
+            const target = document.getElementById('capture-target');
+            const originalText = btn.innerHTML;
+            
+            btn.style.display = 'none'; // Hide btn during capture
+            const canvas = await html2canvas(target, {
+                scale: 2,
+                useCORS: true,
+                logging: false
+            });
+            btn.style.display = 'flex';
+
+            const link = document.createElement('a');
+            link.download = `demo_capture_${Date.now()}.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+
+        function startDemo() {
+            const cover = document.getElementById('demo-cover');
+            cover.classList.add('hidden');
+            setTimeout(() => speak(steps[0].voice), 800);
+        }
+
+        const steps = [{"title": "문제 상황: 지자체 사이트 반복 방문", "desc": "포항, 경주, 구미, 김천 사이트를 각각 열고 공고문과 첨부파일을 확인해야 하는 현재 업무를 재현합니다.", "btn": "자동화 방식 보기", "voice": "현재 업무는 사이트 방문, 파일 다운로드, 주소 확인이 모두 수작업으로 반복됩니다."}, {"title": "자동 수집: 공고와 첨부파일 처리", "desc": "검색어와 대상 지자체를 기준으로 공고 상세 페이지에 진입하고 HWP, PDF, Excel 첨부파일을 자동 저장합니다.", "btn": "주소 추출 보기", "voice": "지자체별 크롤러가 공고문을 수집하고 중복 파일은 자동으로 건너뜁니다."}, {"title": "주소 추출: 성공과 실패를 분리", "desc": "문서에서 주소 후보를 추출하고 좌표 변환 성공 건과 검수가 필요한 실패 건을 한 화면에서 구분합니다.", "btn": "지도 결과 보기", "voice": "비정형 문서의 주소는 자동 추출 후 검수 가능한 목록으로 정리됩니다."}, {"title": "지도 시각화와 결과 내보내기", "desc": "좌표 변환된 주소는 지도 마커와 클러스터로 확인하고, 최종 결과는 CSV로 저장합니다.", "btn": "데모 완료", "voice": "결과 데이터는 지도와 표로 확인한 뒤 엑셀에서 열 수 있는 파일로 전달됩니다."}];
+        let currentStep = 0;
+
+        const btn = document.getElementById('main-action');
+        const btnText = document.getElementById('btn-text');
+        const title = document.getElementById('step-title');
+        const desc = document.getElementById('step-desc');
+
+        function speak(text) {
+            if (!text) return;
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = 'ko-KR';
+            utterance.rate = 1.1;
+            window.speechSynthesis.speak(utterance);
+        }
+
+        // Action Trigger with Visual Feedback
+        btn.addEventListener('click', (e) => {
+            // Ripple Effect
+            const ripple = document.createElement('div');
+            ripple.className = 'click-ripple';
+            ripple.style.left = `${e.clientX - 30}px`;
+            ripple.style.top = `${e.clientY - 30}px`;
+            document.body.appendChild(ripple);
+            setTimeout(() => ripple.remove(), 600);
+
+            currentStep++;
+            if (currentStep >= steps.length) {
+                location.reload();
+                return;
+            }
+
+            // Sync UI
+            title.textContent = steps[currentStep].title;
+            desc.textContent = steps[currentStep].desc;
+            btnText.textContent = steps[currentStep].btn;
+            
+            document.querySelectorAll('.step-dot').forEach((dot, idx) => {
+                dot.classList.toggle('active', idx === currentStep);
+            });
+
+            // Sync Mockup Views
+            document.querySelectorAll('.scenario-view').forEach((view, idx) => {
+                view.classList.toggle('active', idx === currentStep);
+            });
+
+            speak(steps[currentStep].voice);
+
+            // Execute Step-Specific Scripts (if any)
+            if (steps[currentStep].callback) {
+                eval(steps[currentStep].callback);
+            }
+        });
+
+        // Initial Entry
+        window.addEventListener('DOMContentLoaded', () => {
+            setTimeout(() => speak(steps[0].voice), 1000);
+        });
+    </script>
+</body>
+</html>

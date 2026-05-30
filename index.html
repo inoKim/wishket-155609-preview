@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>지자체 공고 주소 추출 지도 자동화 | idealabs</title>
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700;800&family=Noto+Sans+KR:wght@300;400;500;700&display=swap">
+    <style>
+        :root {
+            --primary: #0F766E;
+            --primary-soft: rgba(15, 118, 110, 0.10);
+            --bg: #F1F5F9;
+            --card-bg: #FFFFFF;
+            --text-main: #0F172A;
+            --text-sub: #64748B;
+            --border: #64748B;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: 'Noto Sans KR', 'Inter', -apple-system, sans-serif;
+        }
+
+        body {
+            background-color: var(--bg);
+            color: var(--text-main);
+            line-height: 1.6;
+            display: flex;
+            flex-direction: column;
+            min-height: 100vh;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* ── Header ── */
+        header {
+            padding: 5rem 2rem 3rem;
+            text-align: center;
+        }
+
+        .badge {
+            background: var(--primary-soft);
+            color: var(--primary);
+            padding: 0.6rem 1.6rem;
+            border-radius: 100px;
+            font-size: 1.4rem;
+            font-weight: 700;
+            margin-bottom: 2rem;
+            display: inline-block;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+        }
+
+        header h1 {
+            font-size: 3.6rem;
+            font-weight: 800;
+            margin-bottom: 1.5rem;
+            letter-spacing: -0.03em;
+            line-height: 1.2;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        header p {
+            color: var(--text-sub);
+            font-size: 1.8rem;
+            max-width: 800px;
+            margin: 0 auto;
+            line-height: 1.7;
+            word-break: keep-all;
+        }
+
+        /* ── Main Grid ── */
+        main {
+            flex: 1;
+            padding: 1rem 2rem 4rem;
+            max-width: 1280px;
+            margin: 0 auto;
+            width: 100%;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 2rem;
+            margin-top: 1rem;
+        }
+
+        /* ── Card ── */
+        .card {
+            background: var(--card-bg);
+            border-radius: 2.5rem;
+            padding: 2.8rem;
+            text-decoration: none;
+            color: inherit;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            border: 1.5px solid var(--border);
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            justify-content: flex-start;
+            text-align: left;
+            position: relative;
+            overflow: hidden;
+            aspect-ratio: 1 / 1;
+        }
+
+        .card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 0% 0%, var(--primary-soft) 0%, transparent 60%);
+            opacity: 0;
+            transition: opacity 0.3s;
+        }
+
+        .card:hover {
+            transform: translateY(-6px);
+            box-shadow: 0 20px 40px rgba(15, 118, 110, 0.1);
+            border-color: var(--primary);
+        }
+
+        .card:hover::before { opacity: 1; }
+
+        .card-header {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-start;
+            gap: 0.8rem;
+            margin-bottom: 1.5rem;
+            width: 100%;
+            border-bottom: 1.5px solid var(--border);
+            padding-bottom: 1.2rem;
+        }
+
+        .header-main {
+            display: flex;
+            align-items: center;
+            gap: 1.2rem;
+            width: 100%;
+        }
+
+        .card-icon {
+            font-size: 2rem;
+            color: var(--primary);
+            background: var(--primary-soft);
+            padding: 0.8rem;
+            border-radius: 1rem;
+            line-height: 1;
+            flex-shrink: 0;
+        }
+
+        .card h2 {
+            font-size: 1.8rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--text-main);
+        }
+
+        .card-content {
+            width: 100%;
+            overflow: hidden;
+        }
+
+        .project-tag {
+            font-size: 1.1rem;
+            font-weight: 700;
+            color: var(--primary);
+            display: block;
+            opacity: 0.8;
+            line-height: 1.3;
+        }
+
+        .card p {
+            color: var(--text-sub);
+            font-size: 1.3rem;
+            line-height: 1.55;
+            word-break: keep-all;
+            display: -webkit-box;
+            -webkit-line-clamp: 6;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+
+        .card .btn { display: none; }
+
+        /* ── Footer ── */
+        footer {
+            padding: 2rem;
+            text-align: center;
+            color: var(--text-sub);
+            font-size: 1.2rem;
+            border-top: 1.5px solid var(--border);
+            opacity: 0.6;
+        }
+
+        footer a {
+            color: inherit;
+            text-decoration: none;
+            font-weight: 600;
+        }
+
+        footer a:hover { color: var(--primary); }
+
+        /* Easter Egg Styles */
+        .export-mode .card {
+            border-style: dashed;
+            border-color: var(--primary);
+        }
+        .download-overlay {
+            position: absolute;
+            top: 1rem;
+            right: 1rem;
+            background: var(--primary);
+            color: white;
+            padding: 0.8rem;
+            border-radius: 50%;
+            cursor: pointer;
+            z-index: 10;
+            display: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            transition: all 0.2s;
+        }
+        .download-overlay:hover { transform: scale(1.1); background: #ff1a4a; }
+        .export-mode .download-overlay { display: block; }
+        
+        #egg-toast {
+            position: fixed;
+            bottom: 2rem;
+            left: 50%;
+            transform: translateX(-50%);
+            background: #1e293b;
+            color: white;
+            padding: 1.2rem 2.4rem;
+            border-radius: 5rem;
+            font-size: 1.4rem;
+            font-weight: 600;
+            z-index: 1000;
+            display: none;
+            animation: slideUp 0.4s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        @keyframes slideUp { from { bottom: -5rem; } to { bottom: 2rem; } }
+
+        /* ── Delivery Center ── */
+        #delivery-center {
+            display: none;
+            margin-top: 5rem;
+            padding: 4rem;
+            background: #FFFFFF;
+            border-radius: 3rem;
+            border: 1.5px solid var(--border);
+            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.03);
+            text-align: left;
+            position: relative;
+            overflow: hidden;
+            width: 100%;
+        }
+        
+        .skill-versions-container {
+            margin-top: 1rem;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.8rem;
+        }
+
+        .skill-version-badge {
+            display: inline-flex;
+            align-items: center;
+            font-size: 1.05rem;
+            font-weight: 700;
+            background: var(--primary-soft);
+            color: var(--primary);
+            padding: 0.4rem 0.8rem;
+            border-radius: 0.6rem;
+            border: 1px solid rgba(15, 118, 110, 0.1);
+        }
+
+        .export-mode #delivery-center {
+            display: block;
+            animation: slideUpCenter 0.8s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+        }
+
+        @keyframes slideUpCenter {
+            from {
+                opacity: 0;
+                transform: translateY(40px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        #delivery-center::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            right: 0;
+            width: 300px;
+            height: 300px;
+            background: radial-gradient(circle at 100% 0%, var(--primary-soft) 0%, transparent 70%);
+            pointer-events: none;
+        }
+
+        .center-title {
+            margin-bottom: 3.5rem;
+            border-bottom: 1.5px solid var(--border);
+            padding-bottom: 2rem;
+        }
+
+        .center-title i {
+            font-size: 2.8rem;
+            color: var(--primary);
+            margin-bottom: 1rem;
+            display: inline-block;
+        }
+
+        .center-title h2 {
+            font-size: 2.2rem;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            color: var(--text-main);
+            margin-bottom: 0.8rem;
+        }
+
+        .center-title p {
+            color: var(--text-sub);
+            font-size: 1.35rem;
+            max-width: 900px;
+        }
+
+        .delivery-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 3.5rem;
+        }
+
+        @media (max-width: 968px) {
+            .delivery-grid {
+                grid-template-columns: 1fr;
+            }
+        }
+
+        .delivery-card h3 {
+            font-size: 1.6rem;
+            font-weight: 700;
+            color: var(--text-main);
+            margin-bottom: 2rem;
+            display: flex;
+            align-items: center;
+            gap: 0.8rem;
+        }
+
+        .delivery-card h3 i {
+            color: var(--primary);
+        }
+
+        .file-list, .copy-list {
+            display: flex;
+            flex-direction: column;
+            gap: 1.2rem;
+        }
+
+        .file-item {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+            padding: 1.6rem;
+            background: var(--bg);
+            border-radius: 1.5rem;
+            text-decoration: none;
+            color: inherit;
+            border: 1px solid transparent;
+            transition: all 0.2s ease;
+        }
+
+        .file-item:hover {
+            border-color: var(--primary);
+            background: #FFFFFF;
+            transform: translateX(4px);
+            box-shadow: 0 4px 12px rgba(15, 118, 110, 0.08);
+        }
+
+        .file-item i {
+            font-size: 2.2rem;
+            color: var(--primary);
+            background: var(--primary-soft);
+            padding: 1rem;
+            border-radius: 1.2rem;
+        }
+
+        .file-info {
+            flex: 1;
+        }
+
+        .file-name {
+            display: block;
+            font-weight: 700;
+            font-size: 1.35rem;
+            color: var(--text-main);
+            margin-bottom: 0.2rem;
+        }
+
+        .file-meta {
+            display: block;
+            font-size: 1.15rem;
+            color: var(--text-sub);
+        }
+
+        .file-btn {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: var(--primary);
+            border: 1px solid var(--primary);
+            padding: 0.6rem 1.4rem;
+            border-radius: 0.8rem;
+            transition: all 0.2s;
+            background: #FFFFFF;
+        }
+
+        .file-item:hover .file-btn {
+            background: var(--primary);
+            color: #FFFFFF;
+        }
+
+        .copy-item {
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+            padding: 1.6rem;
+            background: var(--bg);
+            border-radius: 1.5rem;
+            border: 1px solid transparent;
+            transition: all 0.2s ease;
+        }
+
+        .copy-header {
+            display: flex;
+            align-items: center;
+            width: 100%;
+            gap: 1.5rem;
+        }
+
+        .copy-info {
+            flex: 1;
+        }
+
+        .copy-name {
+            display: block;
+            font-weight: 700;
+            font-size: 1.35rem;
+            color: var(--text-main);
+            margin-bottom: 0.2rem;
+        }
+
+        .copy-meta {
+            display: block;
+            font-size: 1.15rem;
+            color: var(--text-sub);
+        }
+
+        .copy-btn {
+            font-size: 1.2rem;
+            font-weight: 700;
+            color: #FFFFFF;
+            background: var(--text-main);
+            border: none;
+            padding: 0.6rem 1.6rem;
+            border-radius: 0.8rem;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .copy-btn:hover {
+            background: var(--primary);
+            transform: scale(1.05);
+        }
+
+        .copy-content {
+            width: 100%;
+            background: #FFFFFF;
+            border: 1.5px solid var(--border);
+            border-radius: 1rem;
+            padding: 1.2rem;
+            font-size: 1.25rem;
+            color: var(--text-main);
+            resize: vertical;
+            min-height: 80px;
+            font-family: inherit;
+            line-height: 1.6;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="badge">Local Automation Package</div>
+        <h1>지자체 공고 주소 추출 지도 자동화</h1>
+        <p>지자체 공고문 수집부터 첨부파일 다운로드, 주소 추출, 좌표 변환, 지도 시각화까지 한 번에 처리하는 설치형 업무 자동화 제안 패키지입니다.</p>
+    </header>
+
+    <main>
+        <div class="grid">
+
+            <!-- Card 1 -->
+            <div class="card-wrapper" style="position: relative;">
+                <a href="proposal.html" class="card" id="card-1">
+                    <div class="card-header">
+                        <div class="header-main">
+                            <i class="card-icon ph-bold ph-presentation-chart"></i>
+                            <h2>전략 제안서</h2>
+                        </div>
+                        <span class="project-tag">지자체 공고 주소 추출 지도 자동화</span>
+                    </div>
+                    <div class="card-content">
+                        <p>웹 기반 화면과 Electron 배포를 결합해 서버 유지비 없이 실행되는 윈도우 업무 자동화 프로그램 전략을 제시합니다.</p>
+                    </div>
+                </a>
+                <div class="download-overlay" onclick="saveCard('card-1', '전략 제안서')">
+                    <i class="ph-bold ph-download-simple"></i>
+                </div>
+            </div>
+
+            <!-- Card 2 -->
+            <div class="card-wrapper" style="position: relative;">
+                <a href="wireframe.html" class="card" id="card-2">
+                    <div class="card-header">
+                        <div class="header-main">
+                            <i class="card-icon ph-bold ph-browsers"></i>
+                            <h2>사전 기획서</h2>
+                        </div>
+                        <span class="project-tag">지자체 공고 주소 추출 지도 자동화</span>
+                    </div>
+                    <div class="card-content">
+                        <p>검색 조건 설정, 자동 수집, 주소 추출, 실패 검수, 지도 확인, CSV 내보내기까지 실무 화면 흐름을 구체화했습니다.</p>
+                    </div>
+                </a>
+                <div class="download-overlay" onclick="saveCard('card-2', '사전 기획서')">
+                    <i class="ph-bold ph-download-simple"></i>
+                </div>
+            </div>
+
+            <!-- Card 3 -->
+            <div class="card-wrapper" style="position: relative;">
+                <a href="demo.html" class="card" id="card-3">
+                    <div class="card-header">
+                        <div class="header-main">
+                            <i class="card-icon ph-bold ph-rocket-launch"></i>
+                            <h2>인터랙티브 데모</h2>
+                        </div>
+                        <span class="project-tag">지자체 공고 주소 추출 지도 자동화</span>
+                    </div>
+                    <div class="card-content">
+                        <p>담당자가 실제로 경험할 자동 수집과 지도 시각화 흐름을 클릭 가능한 데모로 확인할 수 있습니다.</p>
+                    </div>
+                </a>
+                <div class="download-overlay" onclick="saveCard('card-3', '인터랙티브 데모')">
+                    <i class="ph-bold ph-download-simple"></i>
+                </div>
+            </div>
+
+        </div>
+
+        <!-- 🚀 위시켓 지원 및 산출물 다운로드 통합 센터 -->
+        <section id="delivery-center">
+            <div class="center-title">
+                <i class="ph-bold ph-folder-open"></i>
+                <h2>제출 자료 모음</h2>
+                <p>지원서, 사전 질문 답변, 포트폴리오 설명을 한 곳에서 확인합니다.</p>
+                <div class="skill-versions-container">
+                    deep-proposal 0.2.250522 / step01~07
+                </div>
+            </div>
+
+            <div class="delivery-grid">
+                <!-- 파일 다운로드 파트 -->
+                <div class="delivery-card">
+                    <h3><i class="ph-bold ph-download"></i> 산출물 파일 다운로드</h3>
+                    <div class="file-list">
+                        <a href="proposal.html" class="file-item" download>
+                            <i class="ph-bold ph-file-text"></i>
+                            <div class="file-info">
+                                <span class="file-name">전략 제안서</span>
+                                <span class="file-meta">HTML Proposal</span>
+                            </div>
+                            <span class="file-btn">다운로드</span>
+                        </a>
+                        <a href="wireframe.html" class="file-item" download>
+                            <i class="ph-bold ph-layout"></i>
+                            <div class="file-info">
+                                <span class="file-name">사전 기획서</span>
+                                <span class="file-meta">Wireframe</span>
+                            </div>
+                            <span class="file-btn">다운로드</span>
+                        </a>
+                        <a href="demo.html" class="file-item" download>
+                            <i class="ph-bold ph-monitor-play"></i>
+                            <div class="file-info">
+                                <span class="file-name">인터랙티브 데모</span>
+                                <span class="file-meta">Live Demo</span>
+                            </div>
+                            <span class="file-btn">다운로드</span>
+                        </a>
+                    </div>
+                </div>
+
+                <!-- 복사기 파트 -->
+                <div class="delivery-card">
+                    <h3><i class="ph-bold ph-copy"></i> 위시켓 원스톱 복사 센터</h3>
+                    <div class="copy-list">
+                        <div class="copy-item">
+                            <div class="copy-header">
+                                <div class="copy-info">
+                                    <span class="copy-name">제안내용 (지원서 본문)</span>
+                                    <span class="copy-meta">500자 이하 타이트한 핵심 후킹 문구</span>
+                                </div>
+                                <button class="copy-btn" onclick="copyText(\'proposal-body\')">복사</button>
+                            </div>
+                            <textarea id="proposal-body" class="copy-content" readonly>웹 기반 화면과 Electron 배포를 결합해 원하는 형태로 제공 가능합니다. 윈도우 프로그램 경험도 충분히 보유하고 있으며, 이번 범위는 동일 견적으로 진행 가능합니다.</textarea>
+                        </div>
+
+                        <div class="copy-item">
+                            <div class="copy-header">
+                                <div class="copy-info">
+                                    <span class="copy-name">지원완료 댓글</span>
+                                    <span class="copy-meta">공고 댓글란에 작성할 짧은 정중 멘트</span>
+                                </div>
+                                <button class="copy-btn" onclick="copyText(\'comment-text\')">복사</button>
+                            </div>
+                            <textarea id="comment-text" class="copy-content" readonly>지원서와 사전 기획 자료를 함께 준비해 제출드립니다. 확인 부탁드립니다.</textarea>
+                        </div>
+
+                        <div class="copy-item">
+                            <div class="copy-header">
+                                <div class="copy-info">
+                                    <span class="copy-name">포트폴리오 1: 제안서</span>
+                                    <span class="copy-meta">포트폴리오 신규 등록용 제목 및 설명</span>
+                                </div>
+                                <button class="copy-btn" onclick="copyText(\'pf1-text\')">복사</button>
+                            </div>
+                            <textarea id="pf1-text" class="copy-content" readonly>[포트폴리오 제목]
+지자체 공고 주소 추출 지도 자동화 전략 제안서
+
+[포트폴리오 설명]
+4개 지자체 공고문 수집, HWP/PDF/Excel 파싱, 주소 추출, 지도 시각화까지 이어지는 자동화 구조를 제안합니다.
+
+*본 포트폴리오는 공고지원을 위해 사전 제작된 내용임을 알려드립니다.</textarea>
+                        </div>
+
+                        <div class="copy-item">
+                            <div class="copy-header">
+                                <div class="copy-info">
+                                    <span class="copy-name">포트폴리오 2: 와이어프레임</span>
+                                    <span class="copy-meta">포트폴리오 신규 등록용 제목 및 설명</span>
+                                </div>
+                                <button class="copy-btn" onclick="copyText(\'pf2-text\')">복사</button>
+                            </div>
+                            <textarea id="pf2-text" class="copy-content" readonly>[포트폴리오 제목]
+지자체 공고 주소 추출 업무 화면 설계
+
+[포트폴리오 설명]
+실무 담당자가 검색, 검수, 지도 확인, CSV 내보내기를 한 흐름으로 처리하는 화면 설계입니다.
+
+*본 포트폴리오는 공고지원을 위해 사전 제작된 내용임을 알려드립니다.</textarea>
+                        </div>
+
+                        <div class="copy-item">
+                            <div class="copy-header">
+                                <div class="copy-info">
+                                    <span class="copy-name">PDF → 이미지 변환 명령어</span>
+                                    <span class="copy-meta">터미널에 입력하여 PDF를 고해상도 이미지로 일괄 분할 변환 (ImageMagick)</span>
+                                </div>
+                                <button class="copy-btn" onclick="copyText(\'pdf-to-img-cmd\')">복사</button>
+                            </div>
+                            <textarea id="pdf-to-img-cmd" class="copy-content" style="min-height: 50px;" readonly>magick -density 300 proposal.pdf -quality 100 proposal_page_%02d.png</textarea>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <div id="egg-toast">🚀 Export Mode Activated!</div>
+
+    <footer>
+        &copy; 2026 idealabs. All rights reserved. |
+        <a href="https://idea-labs.pro">idea-labs.pro</a>
+    </footer>
+
+    <script>
+        let clickCount = 0;
+        const h1 = document.querySelector('header h1');
+        const toast = document.getElementById('egg-toast');
+
+        h1.addEventListener('click', () => {
+            clickCount++;
+            if (clickCount === 10) {
+                document.body.classList.add('export-mode');
+                toast.style.display = 'block';
+                setTimeout(() => { toast.style.display = 'none'; }, 3000);
+                
+                // Disable navigation in export mode
+                document.querySelectorAll('.card').forEach(card => {
+                    card.addEventListener('click', (e) => {
+                        if (document.body.classList.contains('export-mode')) {
+                            e.preventDefault();
+                        }
+                    });
+                });
+            }
+        });
+
+        async function saveCard(id, title) {
+            const card = document.getElementById(id);
+            const canvas = await html2canvas(card, {
+                backgroundColor: '#ffffff',
+                scale: 2,
+                logging: false,
+                useCORS: true
+            });
+            
+            const link = document.createElement('a');
+            link.download = `${title.replace(/\s+/g, '_')}_preview.png`;
+            link.href = canvas.toDataURL('image/png');
+            link.click();
+        }
+
+        function copyText(id) {
+            const textarea = document.getElementById(id);
+            textarea.select();
+            document.execCommand('copy');
+            showToast("📋 텍스트가 클립보드에 복사되었습니다!");
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('egg-toast');
+            toast.innerText = message;
+            toast.style.display = 'block';
+            setTimeout(() => { toast.style.display = 'none'; }, 2500);
+        }
+    </script>
+</body>
+</html>

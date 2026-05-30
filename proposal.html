@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="ko">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=1920, height=1080, initial-scale=1.0">
+    <title>지자체 공고 주소 추출 지도 자동화 제안서</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800;900&family=Noto+Sans+KR:wght@300;500;700;900&display=swap"
+        rel="stylesheet">
+    <script src="https://unpkg.com/@phosphor-icons/web"></script>
+    <script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+    <style>
+        :root {
+            --primary: #0F766E;
+            --primary-soft: #ECFDF5;
+            --ink: #111111;
+            --muted: #666666;
+            --bg: #F8FAFC;
+            --hairline: rgba(0, 0, 0, 0.06);
+            --glass: rgba(255, 255, 255, 0.8);
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        html {
+            font-size: 10px;
+            scroll-snap-type: y mandatory;
+        }
+
+        body {
+            font-family: 'Inter', 'Noto Sans KR', sans-serif;
+            background: #E2E8F0;
+            color: var(--ink);
+            overflow-x: hidden;
+        }
+
+        /* 프리젠테이션 컨테이너 (1920x1080 고정) */
+        .presentation {
+            width: 1920px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+            padding: 2rem 0;
+        }
+
+        .slide {
+            width: 1920px;
+            height: 1080px;
+            background: white;
+            position: relative;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            padding: 8rem;
+            scroll-snap-align: start;
+            box-shadow: 0 4rem 10rem rgba(0, 0, 0, 0.1);
+            flex-shrink: 0;
+        }
+
+        /* 배경 장식 */
+        .slide::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at 0% 0%, rgba(15, 118, 110, 0.02) 0%, transparent 40%);
+            pointer-events: none;
+        }
+
+        /* 공통 헤더 스타일 */
+        .slide-header {
+            margin-bottom: 6rem;
+            position: relative;
+            z-index: 10;
+        }
+
+        .slide-tag {
+            display: inline-block;
+            padding: 0.8rem 2.4rem;
+            background: var(--primary-soft);
+            color: var(--primary);
+            font-size: 1.8rem;
+            font-weight: 800;
+            border-radius: 10rem;
+            margin-bottom: 2rem;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+        }
+
+        .slide-title {
+            font-size: 6.4rem;
+            font-weight: 900;
+            line-height: 1.2;
+            letter-spacing: -0.02em;
+            cursor: pointer;
+            user-select: none;
+        }
+
+        .download-btn {
+            position: absolute;
+            top: 4rem;
+            right: 4rem;
+            background: var(--primary);
+            color: white;
+            padding: 1.2rem 2.4rem;
+            border-radius: 1rem;
+            font-size: 1.6rem;
+            font-weight: 800;
+            cursor: pointer;
+            display: none;
+            z-index: 100;
+            box-shadow: 0 1rem 3rem rgba(15, 118, 110, 0.2);
+            transition: all 0.2s;
+            border: none;
+        }
+        .download-btn:hover { transform: translateY(-2px); box-shadow: 0 1.5rem 4rem rgba(15, 118, 110, 0.3); }
+        .export-mode .download-btn { display: flex; align-items: center; gap: 1rem; }
+
+        /* 카드 및 가독성 컴포넌트 */
+        .card {
+            background: var(--primary-soft);
+            border-radius: 2.4rem;
+            padding: 4rem;
+            display: flex;
+            flex-direction: column;
+            gap: 2rem;
+            height: 100%;
+        }
+
+        .card-white {
+            background: white;
+            border: 1.5px solid var(--hairline);
+            box-shadow: 0 2rem 4rem rgba(0, 0, 0, 0.02);
+        }
+
+        .card-title {
+            font-size: 3.2rem;
+            font-weight: 800;
+            color: var(--ink);
+        }
+
+        .card-text {
+            font-size: 2.0rem;
+            color: var(--muted);
+            line-height: 1.6;
+            word-break: keep-all;
+        }
+
+        .icon-box {
+            width: 6rem;
+            height: 6rem;
+            background: var(--bg);
+            border-radius: 1.6rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 3rem;
+            color: var(--primary);
+            margin-bottom: 1rem;
+        }
+
+        .bullet-list {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            gap: 1.5rem;
+        }
+
+        .bullet-item {
+            display: flex;
+            align-items: flex-start;
+            gap: 1.5rem;
+            font-size: 2.0rem;
+            color: var(--muted);
+            font-weight: 500;
+        }
+
+        .bullet-item i {
+            color: var(--primary);
+            margin-top: 0.4rem;
+        }
+
+        /* 하단 정보 바 */
+        .slide-footer {
+            position: absolute;
+            bottom: 4rem;
+            left: 8rem;
+            right: 8rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-top: 1.5px solid var(--hairline);
+            padding-top: 2rem;
+            font-size: 1.6rem;
+            font-weight: 600;
+            color: #BBB;
+        }
+
+        /* 고정 암전 슬라이드 스타일 */
+        .slide-dark {
+            background: var(--ink);
+            color: white;
+        }
+
+        .slide-dark .slide-title {
+            color: white;
+        }
+
+        .slide-dark .card-text {
+            color: #AAA;
+        }
+
+        .slide-dark .slide-footer {
+            border-color: rgba(255, 255, 255, 0.1);
+        }
+
+        /* 그리드 시스템 */
+        .grid-2 {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 4rem;
+            flex: 1;
+        }
+
+        .grid-3 {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 4rem;
+            flex: 1;
+        }
+
+        /* 상세 역제안 카드 전용 스타일 */
+        .card-vertical {
+            background: white;
+            border: 1.5px solid var(--hairline);
+            border-radius: 3.2rem;
+            padding: 5rem 4rem;
+            display: flex;
+            flex-direction: column;
+            gap: 3rem;
+            transition: transform 0.3s ease;
+        }
+
+        .effect-box {
+            background: var(--primary-soft);
+            border-radius: 2rem;
+            padding: 3rem;
+            margin-top: auto;
+        }
+
+        .effect-label {
+            font-size: 1.4rem;
+            font-weight: 800;
+            color: var(--primary);
+            text-transform: uppercase;
+            margin-bottom: 1rem;
+            display: block;
+        }
+
+        /* 기술 스택 파트별 스타일 */
+        .tech-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 4rem;
+            width: 100%;
+        }
+
+        .tech-category {
+            background: white;
+            border: 1.5px solid var(--hairline);
+            border-radius: 2.4rem;
+            padding: 4rem;
+        }
+
+        .tech-category-title {
+            font-size: 2.4rem;
+            font-weight: 900;
+            color: var(--ink);
+            margin-bottom: 3rem;
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+            border-bottom: 2px solid var(--primary-soft);
+            padding-bottom: 1.5rem;
+        }
+
+        .tech-item-list {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 2rem;
+        }
+
+        .tech-item {
+            display: flex;
+            align-items: center;
+            gap: 1.5rem;
+        }
+
+        .tech-icon {
+            width: 4.8rem;
+            height: 4.8rem;
+            background: var(--primary-soft);
+            color: var(--primary);
+            border-radius: 1.2rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 2.4rem;
+            flex-shrink: 0;
+        }
+
+        .tech-info {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .tech-name {
+            font-size: 2.0rem;
+            font-weight: 800;
+            color: var(--ink);
+        }
+
+        .tech-desc {
+            font-size: 1.6rem;
+            color: var(--muted);
+            font-weight: 500;
+        }
+
+        /* 프린트 대응 (1920x1080 고정) */
+        @media print {
+            @page {
+                size: 1920px 1080px;
+                margin: 0;
+            }
+
+            body {
+                background: none;
+                margin: 0;
+                padding: 0;
+            }
+
+            .presentation {
+                padding: 0;
+                gap: 0;
+            }
+
+            .slide {
+                box-shadow: none;
+                border: none;
+                width: 1920px !important;
+                height: 1080px !important;
+                page-break-after: always;
+                -webkit-print-color-adjust: exact;
+            }
+        }
+    </style>
+</head>
+
+<body>
+
+    <div class="presentation">
+        <button class="download-btn" id="export-all" onclick="exportAllSlides()">
+            <i class="ph-bold ph-download-simple"></i>
+            <span>Export All Slides as Images</span>
+        </button>
+
+        <!-- [고정] 슬라이드 1: 커버 (타이포그래피 중심) -->
+        <section class="slide"
+            style="justify-content: center; align-items: center; text-align: center; background: radial-gradient(circle at 10% 20%, rgba(15, 118, 110, 0.03) 0%, transparent 50%);">
+            <div style="max-width: 100rem;">
+                <span
+                    style="font-size: 2rem; font-weight: 800; color: var(--primary); letter-spacing: 0.5em; margin-bottom: 4rem; display: block;">idealabs Proposal</span>
+                <h1
+                    style="font-size: 10rem; font-weight: 900; line-height: 1; letter-spacing: -0.05em; margin-bottom: 5rem;">
+                    지자체 공고 주소 추출<br>
+                    <span style="color: var(--primary);">지도 자동화 프로그램</span>
+                </h1>
+                <div style="width: 12rem; height: 0.6rem; background: var(--primary); margin: 0 auto 5rem;"></div>
+                <p
+                    style="font-size: 2.6rem; color: var(--muted); font-weight: 500; word-break: keep-all; line-height: 1.5; max-width: 80rem; margin: 0 auto;">
+                    반복 수집 업무는 자동화하고, 담당자는 검수와 판단에 집중하도록 만드는 로컬 설치형 업무 자동화 솔루션입니다.
+                </p>
+            </div>
+            <div
+                style="position: absolute; bottom: 6rem; font-size: 1.6rem; font-weight: 700; color: #DDD; letter-spacing: 0.3em;">
+                &copy; 2026 IDEALABS PROFESSIONAL SERVICES
+            </div>
+        </section>
+
+        <!-- [수정] 슬라이드 2: 요구사항 분석 및 핵심 전략 제안 (3x3 통합형) -->
+        <section class="slide">
+            <div class="slide-header">
+                <span class="slide-tag">01. Analysis & Strategy</span>
+                <h2 class="slide-title">요구사항 분석 및 핵심 전략 제안</h2>
+            </div>
+            <div class="grid-2" style="margin-top: 1rem; gap: 6rem;">
+                <!-- Left: Client Needs -->
+                <div style="padding: 1rem;">
+                    <div style="display: flex; align-items: center; gap: 1.5rem; margin-bottom: 3.5rem;">
+                        <div style="width: 1rem; height: 3.5rem; background: var(--primary); border-radius: 1rem;"></div>
+                        <h3 style="font-size: 3.4rem; font-weight: 900; letter-spacing: -0.02em;">클라이언트 핵심 요구사항</h3>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 3rem;">
+                        <!-- Item 1 -->
+                        <div style="display: flex; gap: 2.5rem; align-items: flex-start;">
+                            <div class="icon-box" style="width: 6rem; height: 6rem; font-size: 3rem; background: var(--primary-soft); flex-shrink: 0;"><i class="ph-bold ph-download-simple"></i></div>
+                            <div>
+                                <div style="font-size: 2.4rem; font-weight: 800; color: var(--ink); margin-bottom: 0.8rem;">공고문 자동 수집</div>
+                                <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6; word-break: keep-all;">4개 지자체 게시판 검색과 첨부파일 다운로드 자동화</p>
+                            </div>
+                        </div>
+                        <!-- Item 2 -->
+                        <div style="display: flex; gap: 2.5rem; align-items: flex-start;">
+                            <div class="icon-box" style="width: 6rem; height: 6rem; font-size: 3rem; background: var(--primary-soft); flex-shrink: 0;"><i class="ph-bold ph-file-search"></i></div>
+                            <div>
+                                <div style="font-size: 2.4rem; font-weight: 800; color: var(--ink); margin-bottom: 0.8rem;">비정형 문서 파싱</div>
+                                <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6; word-break: keep-all;">HWP, PDF, Excel 내부 주소 후보 추출과 정규화</p>
+                            </div>
+                        </div>
+                        <!-- Item 3 -->
+                        <div style="display: flex; gap: 2.5rem; align-items: flex-start;">
+                            <div class="icon-box" style="width: 6rem; height: 6rem; font-size: 3rem; background: var(--primary-soft); flex-shrink: 0;"><i class="ph-bold ph-map-pin"></i></div>
+                            <div>
+                                <div style="font-size: 2.4rem; font-weight: 800; color: var(--ink); margin-bottom: 0.8rem;">지도 시각화</div>
+                                <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6; word-break: keep-all;">좌표 변환, 마커, 클러스터, 실패 목록 검수 제공</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Right: Strategic Ideation -->
+                <div style="padding: 1rem;">
+                    <div style="display: flex; align-items: center; gap: 1.5rem; margin-bottom: 3.5rem;">
+                        <div style="width: 1rem; height: 3.5rem; background: var(--primary); border-radius: 1rem;"></div>
+                        <h3 style="font-size: 3.4rem; font-weight: 900; letter-spacing: -0.02em;">idealabs 핵심 역제안</h3>
+                    </div>
+                    <div style="display: flex; flex-direction: column; gap: 3rem;">
+                        <!-- Item 1 -->
+                        <div style="display: flex; gap: 2.5rem; align-items: flex-start;">
+                            <div class="icon-box" style="width: 6rem; height: 6rem; font-size: 3rem; background: var(--primary); color: white; flex-shrink: 0;"><i class="ph-bold ph-browser"></i></div>
+                            <div>
+                                <div style="font-size: 2.4rem; font-weight: 800; color: var(--primary); margin-bottom: 0.8rem;">웹 기반 화면</div>
+                                <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6; word-break: keep-all;">실무자가 익숙하게 사용할 수 있는 브라우저형 UI 구성</p>
+                            </div>
+                        </div>
+                        <!-- Item 2 -->
+                        <div style="display: flex; gap: 2.5rem; align-items: flex-start;">
+                            <div class="icon-box" style="width: 6rem; height: 6rem; font-size: 3rem; background: var(--primary); color: white; flex-shrink: 0;"><i class="ph-bold ph-desktop"></i></div>
+                            <div>
+                                <div style="font-size: 2.4rem; font-weight: 800; color: var(--primary); margin-bottom: 0.8rem;">Electron 배포</div>
+                                <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6; word-break: keep-all;">서버 유지비 없이 윈도우 실행 파일 형태로 제공</p>
+                            </div>
+                        </div>
+                        <!-- Item 3 -->
+                        <div style="display: flex; gap: 2.5rem; align-items: flex-start;">
+                            <div class="icon-box" style="width: 6rem; height: 6rem; font-size: 3rem; background: var(--primary); color: white; flex-shrink: 0;"><i class="ph-bold ph-database"></i></div>
+                            <div>
+                                <div style="font-size: 2.4rem; font-weight: 800; color: var(--primary); margin-bottom: 0.8rem;">로컬 데이터 관리</div>
+                                <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6; word-break: keep-all;">SQLite 기반 작업 이력, 중복 파일, 실패 목록 저장</p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="slide-footer"><span>Local Notice Address Mapping Automation Proposal</span><span>Slide 02</span></div>
+        </section>
+
+        <!-- [수정] 슬라이드 3: 역제안 상세 구현 방안 (세로 카드 레이아웃) -->
+        <section class="slide" style="background: var(--bg);">
+            <div class="slide-header">
+                <span class="slide-tag">02. Strategic Deep-Dive</span>
+                <h2 class="slide-title">전략 과제별 구체적 개발 방안</h2>
+            </div>
+            <div style="padding: 3.5rem; flex: 1;">
+                <div class="grid-3" style="height: 100%;">
+                    <!-- Card 1 -->
+                    <div class="card-vertical">
+                        <div class="icon-box" style="width: 8rem; height: 8rem; font-size: 4rem;"><i class="ph-bold ph-robot"></i></div>
+                        <div>
+                            <h3 class="card-title" style="font-size: 3.2rem; margin-bottom: 2rem;">사이트별 크롤러 분리</h3>
+                            <p class="card-text" style="font-size: 2rem; line-height: 1.7;">포항, 경주, 구미, 김천 게시판 구조를 각각 독립 모듈로 관리해 사이트 변경 시 수정 범위를 줄입니다.</p>
+                        </div>
+                        <div class="effect-box">
+                            <span class="effect-label">Expected Effect</span>
+                            <p class="card-text" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">초기 4개 지자체 완성 후 대상 사이트 확장 비용 절감</p>
+                        </div>
+                    </div>
+                    <!-- Card 2 -->
+                    <div class="card-vertical">
+                        <div class="icon-box" style="width: 8rem; height: 8rem; font-size: 4rem;"><i class="ph-bold ph-file-text"></i></div>
+                        <div>
+                            <h3 class="card-title" style="font-size: 3.2rem; margin-bottom: 2rem;">문서 파싱 안정화</h3>
+                            <p class="card-text" style="font-size: 2rem; line-height: 1.7;">HWP, PDF, Excel 텍스트 추출을 분리하고 주소 후보 점수화, 중복 제거, 원문 링크 추적으로 검수 가능성을 높입니다.</p>
+                        </div>
+                        <div class="effect-box">
+                            <span class="effect-label">Expected Effect</span>
+                            <p class="card-text" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">비정형 문서에서도 실무자가 신뢰할 수 있는 결과 확보</p>
+                        </div>
+                    </div>
+                    <!-- Card 3 -->
+                    <div class="card-vertical">
+                        <div class="icon-box" style="width: 8rem; height: 8rem; font-size: 4rem;"><i class="ph-bold ph-map-trifold"></i></div>
+                        <div>
+                            <h3 class="card-title" style="font-size: 3.2rem; margin-bottom: 2rem;">검수형 지도 결과</h3>
+                            <p class="card-text" style="font-size: 2rem; line-height: 1.7;">좌표 변환 성공 건은 지도 마커로 보여 주고, 실패 건은 별도 목록으로 분리해 사람이 빠르게 보정할 수 있게 합니다.</p>
+                        </div>
+                        <div class="effect-box">
+                            <span class="effect-label">Expected Effect</span>
+                            <p class="card-text" style="font-size: 1.8rem; font-weight: 700; color: var(--primary);">완전 자동의 위험을 줄이고 실제 업무 처리 시간을 단축</p>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="slide-footer"><span>Local Notice Address Mapping Automation Proposal</span><span>Slide 03</span></div>
+        </section>
+
+        <!-- [수정] 슬라이드 4: 기술 상세 (전체 폭 파트별 레이아웃) -->
+        <section class="slide">
+            <div class="slide-header">
+                <span class="slide-tag">03. Implementation</span>
+                <h2 class="slide-title">프로젝트 구현을 위한 최적 기술 아키텍처</h2>
+            </div>
+            <div class="tech-grid" style="margin-top: 1rem;">
+                <!-- Group 1: Frontend & UI -->
+                <div class="tech-category">
+                    <h3 class="tech-category-title"><i class="ph-bold ph-browsers"></i> Web UI</h3>
+                    <div class="tech-item-list">
+                        <div class="tech-item">
+                            <div class="tech-icon"><i class="ph-bold ph-file-jsx"></i></div>
+                            <div class="tech-info">
+                                <span class="tech-name">React</span>
+                                <span class="tech-desc">검색 조건, 결과 표, 지도 화면을 컴포넌트 기반으로 구현</span>
+                            </div>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-icon"><i class="ph-bold ph-paint-brush"></i></div>
+                            <div class="tech-info">
+                                <span class="tech-name">Tailwind CSS</span>
+                                <span class="tech-desc">가볍고 명확한 실무형 화면 스타일 구성</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Group 2: Backend & AI -->
+                <div class="tech-category">
+                    <h3 class="tech-category-title"><i class="ph-bold ph-cpu"></i> Local Engine</h3>
+                    <div class="tech-item-list">
+                        <div class="tech-item">
+                            <div class="tech-icon"><i class="ph-bold ph-lightning"></i></div>
+                            <div class="tech-info">
+                                <span class="tech-name">Python 3.x</span>
+                                <span class="tech-desc">크롤링, 문서 파싱, 주소 추출 핵심 엔진</span>
+                            </div>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-icon"><i class="ph-bold ph-plugs-connected"></i></div>
+                            <div class="tech-info">
+                                <span class="tech-name">FastAPI Bridge</span>
+                                <span class="tech-desc">Electron 화면과 Python 처리 엔진 연결</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Group 3: Media & Processing -->
+                <div class="tech-category">
+                    <h3 class="tech-category-title"><i class="ph-bold ph-video-camera"></i> Parsing & Map</h3>
+                    <div class="tech-item-list">
+                        <div class="tech-item">
+                            <div class="tech-icon"><i class="ph-bold ph-file-magnifying-glass"></i></div>
+                            <div class="tech-info">
+                                <span class="tech-name">pdfplumber / pandas</span>
+                                <span class="tech-desc">PDF와 Excel 문서 데이터 추출</span>
+                            </div>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-icon"><i class="ph-bold ph-map-pin-line"></i></div>
+                            <div class="tech-info">
+                                <span class="tech-name">Kakao 또는 Naver API</span>
+                                <span class="tech-desc">주소 좌표 변환과 지도 마커 표시</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <!-- Group 4: Infrastructure -->
+                <div class="tech-category">
+                    <h3 class="tech-category-title"><i class="ph-bold ph-cloud-arrow-up"></i> Packaging</h3>
+                    <div class="tech-item-list">
+                        <div class="tech-item">
+                            <div class="tech-icon"><i class="ph-bold ph-database"></i></div>
+                            <div class="tech-info">
+                                <span class="tech-name">SQLite</span>
+                                <span class="tech-desc">작업 이력과 결과를 로컬에 안정적으로 저장</span>
+                            </div>
+                        </div>
+                        <div class="tech-item">
+                            <div class="tech-icon"><i class="ph-bold ph-desktop-tower"></i></div>
+                            <div class="tech-info">
+                                <span class="tech-name">Electron Builder</span>
+                                <span class="tech-desc">윈도우 실행 파일 형태로 패키징</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="slide-footer"><span>Local Notice Address Mapping Automation Proposal</span><span>Slide 04</span></div>
+        </section>
+
+        <!-- [고정] 슬라이드 6: 업무 프로세스 (8단계 시퀀스) -->
+        <section class="slide">
+            <div class="slide-header">
+                <span class="slide-tag">04. Sequence</span>
+                <h2 class="slide-title">프로젝트의 성공을 완성하는<br>idealabs의 정교한 8단계 업무 프로세스</h2>
+            </div>
+            <div
+                style=" padding: 3.5rem; display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(2, 1fr); gap: 2.5rem; margin-top: 3rem; flex: 1; position: relative;">
+
+                <!-- Step 1 -->
+                <div class="card card-white"
+                    style="padding: 3.5rem; position: relative; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem;">
+                        <div style="font-size: 4rem; color: var(--primary);"><i class="ph-bold ph-handshake"></i></div>
+                        <div style="font-size: 2.4rem; font-weight: 900; color: var(--primary-soft);">01</div>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">미팅
+                        </h3>
+                        <p style="font-size: 1.6rem; color: var(--muted); line-height: 1.5;">요구사항 청취 및 비즈니스 목표 상세 협의</p>
+                    </div>
+                    <!-- Arrow 1 -> 2 (Centered in Gap) -->
+                    <div
+                        style="position: absolute; left: calc(100% + 1.25rem); top: 50%; transform: translate(-50%, -50%); font-size: 2.4rem; color: var(--hairline); z-index: 10;">
+                        <i class="ph-bold ph-caret-right"></i>
+                    </div>
+                </div>
+
+                <!-- Step 2 -->
+                <div class="card card-white"
+                    style="padding: 3.5rem; position: relative; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem;">
+                        <div style="font-size: 4rem; color: var(--primary);"><i class="ph-bold ph-file-text"></i></div>
+                        <div style="font-size: 2.4rem; font-weight: 900; color: var(--primary-soft);">02</div>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">계약 진행
+                        </h3>
+                        <p style="font-size: 1.6rem; color: var(--muted); line-height: 1.5;">상세 과업 범위 확정 및 공식 계약 체결</p>
+                    </div>
+                    <!-- Arrow 2 -> 3 (Centered in Gap) -->
+                    <div
+                        style="position: absolute; left: calc(100% + 1.25rem); top: 50%; transform: translate(-50%, -50%); font-size: 2.4rem; color: var(--hairline); z-index: 10;">
+                        <i class="ph-bold ph-caret-right"></i>
+                    </div>
+                </div>
+
+                <!-- Step 3 -->
+                <div class="card card-white"
+                    style="padding: 3.5rem; position: relative; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem;">
+                        <div style="font-size: 4rem; color: var(--primary);"><i
+                                class="ph-bold ph-magnifying-glass-plus"></i></div>
+                        <div style="font-size: 2.4rem; font-weight: 900; color: var(--primary-soft);">03</div>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">요구사항
+                            재분석</h3>
+                        <p style="font-size: 1.6rem; color: var(--muted); line-height: 1.5;">개발 관점에서의 기술적 타당성 도출</p>
+                    </div>
+                    <!-- Arrow 3 -> 4 (Centered in Gap) -->
+                    <div
+                        style="position: absolute; left: calc(100% + 1.25rem); top: 50%; transform: translate(-50%, -50%); font-size: 2.4rem; color: var(--hairline); z-index: 10;">
+                        <i class="ph-bold ph-caret-right"></i>
+                    </div>
+                </div>
+
+                <!-- Step 4 -->
+                <div class="card card-white"
+                    style="padding: 3.5rem; position: relative; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem;">
+                        <div style="font-size: 4rem; color: var(--primary);"><i class="ph-bold ph-palette"></i></div>
+                        <div style="font-size: 2.4rem; font-weight: 900; color: var(--primary-soft);">04</div>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">
+                            기획/디자인</h3>
+                        <p style="font-size: 1.6rem; color: var(--muted); line-height: 1.5;">UI/UX 설계 및 시스템 아키텍처 상세 정의
+                        </p>
+                    </div>
+                </div>
+
+                <!-- Step 5 -->
+                <div class="card card-white"
+                    style="padding: 3.5rem; position: relative; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem;">
+                        <div style="font-size: 4rem; color: var(--primary);"><i class="ph-bold ph-checks"></i></div>
+                        <div style="font-size: 2.4rem; font-weight: 900; color: var(--primary-soft);">05</div>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">클라이언트
+                            컨펌</h3>
+                        <p style="font-size: 1.6rem; color: var(--muted); line-height: 1.5;">확정된 기획안에 대한 최종 리뷰 및 승인</p>
+                    </div>
+                    <!-- Arrow 5 -> 6 (Centered in Gap) -->
+                    <div
+                        style="position: absolute; left: calc(100% + 1.25rem); top: 50%; transform: translate(-50%, -50%); font-size: 2.4rem; color: var(--hairline); z-index: 10;">
+                        <i class="ph-bold ph-caret-right"></i>
+                    </div>
+                </div>
+
+                <!-- Step 6 -->
+                <div class="card card-white"
+                    style="padding: 3.5rem; position: relative; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem;">
+                        <div style="font-size: 4rem; color: var(--primary);"><i class="ph-bold ph-code"></i></div>
+                        <div style="font-size: 2.4rem; font-weight: 900; color: var(--primary-soft);">06</div>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">개발
+                        </h3>
+                        <p style="font-size: 1.6rem; color: var(--muted); line-height: 1.5;">idealabs.pro PMS를 통한 투명한 집중
+                            개발</p>
+                    </div>
+                    <!-- Arrow 6 -> 7 (Centered in Gap) -->
+                    <div
+                        style="position: absolute; left: calc(100% + 1.25rem); top: 50%; transform: translate(-50%, -50%); font-size: 2.4rem; color: var(--hairline); z-index: 10;">
+                        <i class="ph-bold ph-caret-right"></i>
+                    </div>
+                </div>
+
+                <!-- Step 7 -->
+                <div class="card card-white"
+                    style="padding: 3.5rem; position: relative; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem;">
+                        <div style="font-size: 4rem; color: var(--primary);"><i class="ph-bold ph-bug"></i></div>
+                        <div style="font-size: 2.4rem; font-weight: 900; color: var(--primary-soft);">07</div>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">테스트
+                        </h3>
+                        <p style="font-size: 1.6rem; color: var(--muted); line-height: 1.5;">단위/통합 테스트 및 버그 수정, 안정성 검증
+                        </p>
+                    </div>
+                    <!-- Arrow 7 -> 8 (Centered in Gap) -->
+                    <div
+                        style="position: absolute; left: calc(100% + 1.25rem); top: 50%; transform: translate(-50%, -50%); font-size: 2.4rem; color: var(--hairline); z-index: 10;">
+                        <i class="ph-bold ph-caret-right"></i>
+                    </div>
+                </div>
+
+                <!-- Step 8 -->
+                <div class="card card-white"
+                    style="padding: 3.5rem; position: relative; display: flex; flex-direction: column; justify-content: space-between; background: var(--primary); border: none;">
+                    <div
+                        style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 2rem;">
+                        <div style="font-size: 4rem; color: white;"><i class="ph-bold ph-rocket"></i></div>
+                        <div style="font-size: 2.4rem; font-weight: 900; color: rgba(255,255,255,0.3);">08</div>
+                    </div>
+                    <div>
+                        <h3 style="font-size: 2.2rem; font-weight: 800; margin-bottom: 1.5rem; color: white;">배포</h3>
+                        <p style="font-size: 1.6rem; color: rgba(255,255,255,0.8); line-height: 1.5;">최종 운영 환경 배포 및 안정화
+                            지원</p>
+                    </div>
+                </div>
+            </div>
+            <div class="slide-footer"><span>Standard Sequence of idealabs</span><span>Slide 06</span></div>
+        </section>
+
+        <!-- [반고정] 슬라이드 7: 로드맵 (4단계 타임라인) -->
+        <section class="slide">
+            <div class="slide-header">
+                <span class="slide-tag">05. Timeline</span>
+                <h2 class="slide-title">10일 안에 완성하는 핵심 MVP 일정</h2>
+            </div>
+            <div
+                style=" padding :3.5rem; flex: 1; display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.5rem; margin-top: 3rem;">
+                <!-- Phase 1 -->
+                <div class="card card-white"
+                    style="padding: 4rem; display: flex; flex-direction: column; justify-content: space-between; background: var(--primary-soft); border: none;">
+                    <div>
+                        <div style="font-size: 4rem; color: var(--primary); margin-bottom: 2rem;"><i
+                                class="ph-bold ph-strategy"></i></div>
+                        <div style="font-size: 2rem; font-weight: 900; color: var(--primary); margin-bottom: 1rem;">
+                            Day 1-2</div>
+                        <h4 style="font-size: 2.4rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">
+                            설계 및 샘플 검증</h4>
+                    </div>
+                    <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6;">대상 지자체 URL, 샘플 문서, 지도 API 키 확인과 데이터 구조 설계.</p>
+                </div>
+                <!-- Phase 2 -->
+                <div class="card card-white"
+                    style="padding: 4rem; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div>
+                        <div style="font-size: 4rem; color: var(--primary); margin-bottom: 2rem;"><i
+                                class="ph-bold ph-browsers"></i></div>
+                        <div style="font-size: 2rem; font-weight: 900; color: var(--ink); margin-bottom: 1rem;">
+                            Day 3-5</div>
+                        <h4 style="font-size: 2.4rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">
+                            수집 및 파싱 엔진</h4>
+                    </div>
+                    <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6;">4개 지자체 크롤러, 첨부파일 다운로드, 문서 텍스트 추출 구현.</p>
+                </div>
+                <!-- Phase 3 -->
+                <div class="card card-white"
+                    style="padding: 4rem; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div>
+                        <div style="font-size: 4rem; color: var(--primary); margin-bottom: 2rem;"><i
+                                class="ph-bold ph-code-block"></i></div>
+                        <div style="font-size: 2rem; font-weight: 900; color: var(--ink); margin-bottom: 1rem;">
+                            Day 6-8</div>
+                        <h4 style="font-size: 2.4rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">
+                            화면 및 지도 연동</h4>
+                    </div>
+                    <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6;">검색 조건, 진행률, 결과 표, 실패 목록, 지도 마커 화면 구현.</p>
+                </div>
+                <!-- Phase 4 -->
+                <div class="card card-white"
+                    style="padding: 4rem; display: flex; flex-direction: column; justify-content: space-between;">
+                    <div>
+                        <div style="font-size: 4rem; color: var(--primary); margin-bottom: 2rem;"><i
+                                class="ph-bold ph-flying-saucer"></i></div>
+                        <div style="font-size: 2rem; font-weight: 900; color: var(--ink); margin-bottom: 1rem;">
+                            Day 9-10</div>
+                        <h4 style="font-size: 2.4rem; font-weight: 800; margin-bottom: 1.5rem; color: var(--ink);">
+                            패키징 및 인수인계</h4>
+                    </div>
+                    <p style="font-size: 1.8rem; color: var(--muted); line-height: 1.6;">Electron exe 패키징, 사용 매뉴얼, 소스 코드 정리와 최종 테스트.</p>
+                </div>
+            </div>
+            <div class="slide-footer"><span>Local Notice Address Mapping Automation Proposal</span><span>Slide 07</span></div>
+        </section>
+
+        <!-- [고정] 슬라이드 8: 신뢰와 약속 (고정 콘텐츠) -->
+        <section class="slide"
+            style="background: radial-gradient(circle at 90% 80%, rgba(15, 118, 110, 0.05) 0%, transparent 50%);">
+            <div class="slide-header">
+                <span class="slide-tag">06. Communication & Trust</span>
+                <h2 class="slide-title">외주의 불안함을 확신으로,<br>가장 투명한 파트너십을 약속합니다.</h2>
+            </div>
+            <div class="grid-2" style=" padding :3.5rem;">
+                <div class="card"
+                    style="background: white; border: 1.5px solid var(--hairline); box-shadow: 0 2rem 4rem rgba(0,0,0,0.03);">
+                    <div style="font-size: 4rem; color: var(--primary); margin-bottom: 2rem;"><i
+                            class="ph-bold ph-chat-centered-dots"></i></div>
+                    <h3 style="font-size: 2.8rem; font-weight: 800; margin-bottom: 2rem;">'답답함'이 없는 커뮤니케이션</h3>
+                    <p class="card-text" style="margin-bottom: 3rem;">클라이언트가 가장 힘들어하는 '소통의 부재'와 '진척도 확인 불가능'을 해결하기 위해,
+                        idealabs는 모든 과정을 시스템화했습니다.</p>
+                    <ul class="bullet-list">
+                        <li class="bullet-item"><i class="ph-bold ph-check-circle"></i> <b>자체 PMS(<a
+                                    href="https://idea-labs.pro" target="_blank"
+                                    style="color: var(--primary); text-decoration: underline;">idealabs.pro</a>) 운영:</b>
+                            기획서부터 소스코드까지 실시간 공유</li>
+                        <li class="bullet-item"><i class="ph-bold ph-check-circle"></i> <b>항시 연결되는 소통 채널:</b> 지연 없는 피드백과
+                            투명한 이슈 관리</li>
+                        <li class="bullet-item"><i class="ph-bold ph-check-circle"></i> <b>정기 데모 세션:</b> 상상 속의 결과물이 아닌,
+                            돌아가는 시스템을 매주 확인</li>
+                    </ul>
+                </div>
+                <div
+                    style="display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 4rem; padding: 4rem; background: var(--primary-soft); border-radius: 4rem;">
+                    <div style="font-size: 10rem; color: var(--primary);"><i class="ph-bold ph-users-three"></i></div>
+                    <div>
+                        <p style="font-size: 3rem; font-weight: 900; line-height: 1.5; word-break: keep-all;">
+                            "우리는 단순한 외주사가 아닙니다.<br>
+                            성공을 위해 <span style="color: var(--primary);">시스템으로 소통하는</span><br>
+                            여러분의 사내 팀이 되겠습니다."
+                        </p>
+                        <p style="font-size: 2rem; color: var(--muted); margin-top: 3rem; font-weight: 700;">idealabs
+                            Professional Team</p>
+                    </div>
+                </div>
+            </div>
+            <div class="slide-footer"><span>Always Connected, System-Based Partnership</span><span>Slide 08</span></div>
+        </section>
+
+        <!-- [고정] 슬라이드 9: 아웃트로 (마무리) -->
+        <section class="slide slide-dark"
+            style="background: linear-gradient(135deg, #000 0%, #111 100%); justify-content: center; align-items: center;">
+            <div
+                style="display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center;">
+                <div
+                    style="font-size: 3rem; font-weight: 300; letter-spacing: 1rem; color: var(--primary); margin-bottom: 4rem; text-transform: uppercase; opacity: 0.8;">
+                    Thank You</div>
+                <h2
+                    style="font-size: 8rem; font-weight: 900; line-height: 1.1; margin-bottom: 6rem; letter-spacing: -0.2rem;">
+                    Your Vision, <span style="color: var(--primary);">Our Mission.</span>
+                </h2>
+                <div style="width: 12rem; height: 0.2rem; background: var(--primary); margin-bottom: 6rem;"></div>
+                <div style="font-size: 4rem; font-weight: 900; letter-spacing: 0.5rem; color: white;">idealabs</div>
+            </div>
+        </section>
+
+    </div>
+    <script>
+        let clickCount = 0;
+        const slides = document.querySelectorAll('.slide');
+        
+        document.querySelectorAll('.slide-title').forEach(title => {
+            title.addEventListener('click', () => {
+                clickCount++;
+                if (clickCount === 10) {
+                    document.body.classList.add('export-mode');
+                    alert('🚀 Export Mode Activated! Click the download button top-right.');
+                }
+            });
+        });
+
+        async function exportAllSlides() {
+            const btn = document.getElementById('export-all');
+            const originalText = btn.innerHTML;
+            btn.disabled = true;
+            btn.innerText = 'Processing...';
+
+            for (let i = 0; i < slides.length; i++) {
+                const slide = slides[i];
+                const canvas = await html2canvas(slide, {
+                    scale: 2,
+                    useCORS: true,
+                    logging: false
+                });
+                
+                const link = document.createElement('a');
+                link.download = `slide_${(i + 1).toString().padStart(2, '0')}.png`;
+                link.href = canvas.toDataURL('image/png');
+                link.click();
+                
+                // Add a small delay between downloads
+                await new Promise(r => setTimeout(r, 500));
+            }
+
+            btn.disabled = false;
+            btn.innerHTML = originalText;
+        }
+    </script>
+</body>
+
+</html>
